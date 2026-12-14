@@ -1,0 +1,704 @@
+-- BlankRedDarkGUI (Settings Only / Clean Runnable Luau for Delta Executor)
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+
+local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local function getSafeGuiParent()
+	if type(gethui) == "function" then
+		local ok, hui = pcall(gethui)
+		if ok and typeof(hui) == "Instance" then
+			return hui
+		end
+	end
+	local pg = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 10)
+	if pg then
+		return pg
+	end
+	return game:GetService("CoreGui")
+end
+
+local guiParent = getSafeGuiParent()
+local existing = guiParent and guiParent:FindFirstChild("BlankRedDarkGUI")
+if existing then
+	pcall(function() existing:Destroy() end)
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BlankRedDarkGUI"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function()
+	screenGui.Parent = guiParent
+end)
+if not screenGui.Parent then
+	local pgFallback = player:FindFirstChildOfClass("PlayerGui")
+	if pgFallback then
+		screenGui.Parent = pgFallback
+	end
+end
+
+local baseW, baseH, topH = 460, 285, 40
+local currentScale, isMinimized = 50, false
+local activeGuiDisp = "ไทย (Thai)"
+local pendingGuiLang = nil
+
+local LANGS = {
+	th = {
+		title="MOD MENU", open="เปิด GUI",
+		catSettings="⚙️ การตั้งค่า",
+		guiSec="ภาษา (GUI)", guiHint="พิมพ์ภาษา/ประเทศ เช่น Thai, English, Japanese...", ok="ยืนยัน",
+		scaleSec="ปรับหน้าต่าง GUI (1 - 100)",
+		pingSec="ความปิงเซิฟ (Server Ping & Speed)",
+		pingStat="🟢 เล่นได้ดี | 🟡 พอเล่นได้ | 🔴 เล่นไม่ได้เลย",
+		pingLbl="ปิงเซิฟ (Ping)", srvFpsLbl="ความเร็วเซิฟ (Server FPS)", charSpdLbl="ความเร็วตัวละคร",
+		gLabel="ภาษา GUI"
+	},
+	en = {
+		title="MOD MENU", open="OPEN GUI",
+		catSettings="⚙️ Settings",
+		guiSec="GUI Language", guiHint="Type language/country e.g. Thai, English, Japanese...", ok="Confirm",
+		scaleSec="GUI Window Size (1 - 100)",
+		pingSec="Server Ping & Speed",
+		pingStat="🟢 Smooth | 🟡 Playable | 🔴 Unplayable",
+		pingLbl="Server Ping", srvFpsLbl="Server Speed (FPS)", charSpdLbl="Character Speed",
+		gLabel="GUI Lang"
+	},
+	hi = {
+		title="MOD MENU", open="GUI खोलें",
+		catSettings="⚙️ सेटिंग्स",
+		guiSec="GUI भाषा", guiHint="भाषा/देश लिखें जैसे Thai, English, Hindi...", ok="पुष्टि करें",
+		scaleSec="GUI विंडो आकार (1 - 100)",
+		pingSec="सर्वर पिंग और स्पीड",
+		pingStat="🟢 अच्छा | 🟡 ठीक-ठाक | 🔴 खेलने लायक नहीं",
+		pingLbl="सर्वर पिंग", srvFpsLbl="सर्वर स्पीड", charSpdLbl="खिलाड़ी की गति",
+		gLabel="GUI भाषा"
+	},
+	zh = {
+		title="MOD MENU", open="打开 GUI",
+		catSettings="⚙️ 设置",
+		guiSec="GUI 语言", guiHint="输入语言/国家 例如 Thai, English, Japanese...", ok="确认",
+		scaleSec="调整 GUI 窗口大小 (1 - 100)",
+		pingSec="服务器延迟与速度",
+		pingStat="🟢 流畅 | 🟡 可玩 | 🔴 无法游玩",
+		pingLbl="服务器延迟", srvFpsLbl="服务器速度", charSpdLbl="角色速度",
+		gLabel="GUI 语言"
+	},
+	ja = {
+		title="MOD MENU", open="GUIを開く",
+		catSettings="⚙️ 設定",
+		guiSec="GUI言語", guiHint="言語・国を入力 例: Thai, English, Japanese...", ok="確定",
+		scaleSec="GUIウィンドウサイズ (1 - 100)",
+		pingSec="サーバーPingと速度",
+		pingStat="🟢 快適 | 🟡 プレイ可能 | 🔴 プレイ不可",
+		pingLbl="サーバーPing", srvFpsLbl="サーバー速度", charSpdLbl="キャラ速度",
+		gLabel="GUI言語"
+	},
+	ko = {
+		title="MOD MENU", open="GUI 열기",
+		catSettings="⚙️ 설정",
+		guiSec="GUI 언어", guiHint="언어/국가 입력 예: Thai, English, Korean...", ok="확인",
+		scaleSec="GUI 창 크기 (1 - 100)",
+		pingSec="서버 핑 및 속도",
+		pingStat="🟢 원활 | 🟡 보통 | 🔴 플레이 불가",
+		pingLbl="서버 핑", srvFpsLbl="서버 속도", charSpdLbl="캐릭터 속도",
+		gLabel="GUI 언어"
+	},
+}
+
+local ALIAS = {
+	th={"th","th-th","ไทย (Thai)"}, thai={"th","th-th","ไทย (Thai)"}, thailand={"th","th-th","ไทย (Thai)"}, ["ไทย"]={"th","th-th","ไทย (Thai)"},
+	en={"en","en-us","English"}, eng={"en","en-us","English"}, english={"en","en-us","English"}, england={"en","en-gb","England (English)"}, uk={"en","en-gb","UK (English)"}, us={"en","en-us","US (English)"}, usa={"en","en-us","USA (English)"}, ["อังกฤษ"]={"en","en-us","อังกฤษ (English)"},
+	hi={"hi","hi-in","Hindi (India)"}, hindi={"hi","hi-in","Hindi (India)"}, india={"hi","hi-in","India (Hindi)"}, ["อินเดีย"]={"hi","hi-in","อินเดีย (Hindi)"},
+	zh={"zh","zh-cn","Chinese"}, ["zh-cn"]={"zh","zh-cn","Chinese"}, ["zh-tw"]={"zh","zh-tw","Chinese (TW)"}, chinese={"zh","zh-cn","Chinese"}, china={"zh","zh-cn","China (Chinese)"}, ["จีน"]={"zh","zh-cn","จีน (Chinese)"},
+	ja={"ja","ja-jp","Japanese"}, japanese={"ja","ja-jp","Japanese"}, japan={"ja","ja-jp","Japan"}, ["ญี่ปุ่น"]={"ja","ja-jp","ญี่ปุ่น"},
+	ko={"ko","ko-kr","Korean"}, korean={"ko","ko-kr","Korean"}, korea={"ko","ko-kr","Korea"}, ["เกาหลี"]={"ko","ko-kr","เกาหลี"},
+	es={"en","es-es","Spanish"}, spanish={"en","es-es","Spanish"}, spain={"en","es-es","Spain"}, ["สเปน"]={"en","es-es","สเปน"},
+	fr={"en","fr-fr","French"}, french={"en","fr-fr","French"}, france={"en","fr-fr","France"}, ["ฝรั่งเศส"]={"en","fr-fr","ฝรั่งเศส"},
+	de={"en","de-de","German"}, german={"en","de-de","German"}, germany={"en","de-de","Germany"}, ["เยอรมัน"]={"en","de-de","เยอรมัน"},
+	ru={"en","ru-ru","Russian"}, russian={"en","ru-ru","Russian"}, russia={"en","ru-ru","Russia"}, ["รัสเซีย"]={"en","ru-ru","รัสเซีย"},
+	vi={"en","vi-vn","Vietnamese"}, vietnamese={"en","vi-vn","Vietnamese"}, vietnam={"en","vi-vn","Vietnam"}, ["เวียดนาม"]={"en","vi-vn","เวียดนาม"},
+	id={"en","id-id","Indonesian"}, indonesian={"en","id-id","Indonesian"}, indonesia={"en","id-id","Indonesia"}, ["อินโดนีเซีย"]={"en","id-id","อินโดนีเซีย"},
+}
+
+local function resolveLang(raw)
+	if type(raw) ~= "string" then return nil, nil, nil end
+	local s = string.lower(raw:match("^%s*(.-)%s*$") or "")
+	if s == "" then return nil, nil, nil end
+	if ALIAS[s] then return ALIAS[s][1], ALIAS[s][2], ALIAS[s][3] end
+	local clean = raw:match("^%s*(.-)%s*$")
+	return LANGS[s] and s or "en", s, clean:sub(1,1):upper() .. clean:sub(2)
+end
+
+local function styleBox(inst, r, strokeCol, strokeThick)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = inst
+	if strokeCol then
+		local st = Instance.new("UIStroke")
+		st.Color = strokeCol
+		st.Thickness = strokeThick or 1
+		st.Parent = inst
+	end
+	return inst
+end
+
+local toggleBtn = styleBox(Instance.new("TextButton"), 6, Color3.fromRGB(220,38,38), 1.2)
+toggleBtn.Size = UDim2.new(0,88,0,28)
+toggleBtn.Position = UDim2.new(0,12,0.5,-14)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(22,12,14)
+toggleBtn.Text = "เปิด GUI"
+toggleBtn.TextColor3 = Color3.fromRGB(255,75,75)
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.TextSize = 11
+toggleBtn.Visible = false
+toggleBtn.Parent = screenGui
+
+local mainFrame = styleBox(Instance.new("Frame"), 10, Color3.fromRGB(225,29,46), 1.5)
+mainFrame.Size = UDim2.new(0,baseW,0,baseH)
+mainFrame.Position = UDim2.new(0.5,-baseW/2,0.58,-baseH/2)
+mainFrame.BackgroundColor3 = Color3.fromRGB(14,14,16)
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+
+local bgGrad = Instance.new("UIGradient")
+bgGrad.Rotation = 35
+bgGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(26,10,13)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(14,14,16)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(22,8,11)),
+})
+bgGrad.Parent = mainFrame
+
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1,0,0,topH)
+topBar.BackgroundColor3 = Color3.fromRGB(20,12,14)
+topBar.BorderSizePixel = 0
+topBar.Parent = mainFrame
+
+local topLine = Instance.new("Frame")
+topLine.Size = UDim2.new(1,0,0,1)
+topLine.Position = UDim2.new(0,0,1,-1)
+topLine.BackgroundColor3 = Color3.fromRGB(185,28,28)
+topLine.BorderSizePixel = 0
+topLine.Parent = topBar
+
+local avatarBox = styleBox(Instance.new("Frame"), 8, Color3.fromRGB(239,68,68), 1.5)
+avatarBox.Size = UDim2.new(0,42,0,42)
+avatarBox.Position = UDim2.new(0,10,0,6)
+avatarBox.BackgroundColor3 = Color3.fromRGB(24,24,28)
+avatarBox.ZIndex = 3
+avatarBox.Parent = mainFrame
+
+local avatarImg = styleBox(Instance.new("ImageLabel"), 6)
+avatarImg.Size = UDim2.new(1,-4,1,-4)
+avatarImg.Position = UDim2.new(0,2,0,2)
+avatarImg.BackgroundTransparency = 1
+avatarImg.ScaleType = Enum.ScaleType.Crop
+avatarImg.ZIndex = 3
+avatarImg.Parent = avatarBox
+
+task.spawn(function()
+	local ok, url = pcall(function()
+		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+	end)
+	if ok and url then avatarImg.Image = url end
+end)
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1,-135,1,0)
+titleLabel.Position = UDim2.new(0,60,0,0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "MOD MENU"
+titleLabel.TextColor3 = Color3.new(1,1,1)
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Font = Enum.Font.GothamBlack
+titleLabel.TextSize = 14
+titleLabel.Parent = topBar
+
+local function makeTopBtn(txt, xOff, bgCol)
+	local b = styleBox(Instance.new("TextButton"), 5)
+	b.Size = UDim2.new(0,24,0,22)
+	b.Position = UDim2.new(1,xOff,0.5,-11)
+	b.BackgroundColor3 = bgCol
+	b.Text = txt
+	b.TextColor3 = Color3.new(1,1,1)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 13
+	b.Parent = topBar
+	return b
+end
+local minimizeBtn = makeTopBtn("-", -58, Color3.fromRGB(32,22,25))
+local closeBtn = makeTopBtn("X", -30, Color3.fromRGB(153,27,27))
+
+local contentArea = Instance.new("Frame")
+contentArea.Size = UDim2.new(1,-18,1,-60)
+contentArea.Position = UDim2.new(0,9,0,54)
+contentArea.BackgroundTransparency = 1
+contentArea.Parent = mainFrame
+
+local leftPanel = styleBox(Instance.new("Frame"), 8, Color3.fromRGB(127,29,29), 1)
+leftPanel.Size = UDim2.new(0.31,-4,1,0)
+leftPanel.BackgroundColor3 = Color3.fromRGB(18,15,17)
+leftPanel.BackgroundTransparency = 0.2
+leftPanel.BorderSizePixel = 0
+leftPanel.Parent = contentArea
+
+local function makeTabBtn(yPos)
+	local b = styleBox(Instance.new("TextButton"), 6)
+	b.Size = UDim2.new(1,-10,0,30)
+	b.Position = UDim2.new(0,5,0,yPos)
+	b.BackgroundColor3 = Color3.fromRGB(153,27,27)
+	b.BorderSizePixel = 0
+	b.TextColor3 = Color3.new(1,1,1)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 11
+	b.TextXAlignment = Enum.TextXAlignment.Left
+	b.Parent = leftPanel
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0,8)
+	pad.Parent = b
+	return b
+end
+
+local settingsTabBtn = makeTabBtn(6)
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1,-10,0,26)
+statusLabel.Position = UDim2.new(0,5,1,-30)
+statusLabel.BackgroundTransparency = 1
+statusLabel.TextColor3 = Color3.fromRGB(180,180,185)
+statusLabel.TextWrapped = true
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.TextYAlignment = Enum.TextYAlignment.Top
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 9
+statusLabel.Parent = leftPanel
+
+local rightPanel = styleBox(Instance.new("ScrollingFrame"), 8, Color3.fromRGB(127,29,29), 1)
+rightPanel.Size = UDim2.new(0.69,-4,1,0)
+rightPanel.Position = UDim2.new(0.31,8,0,0)
+rightPanel.BackgroundColor3 = Color3.fromRGB(18,15,17)
+rightPanel.BackgroundTransparency = 0.2
+rightPanel.BorderSizePixel = 0
+rightPanel.ScrollBarThickness = 3
+rightPanel.ScrollBarImageColor3 = Color3.fromRGB(220,38,38)
+rightPanel.CanvasSize = UDim2.new(0,0,0,275)
+rightPanel.Parent = contentArea
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0,8)
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Parent = rightPanel
+
+local rightPad = Instance.new("UIPadding")
+rightPad.PaddingTop = UDim.new(0,8)
+rightPad.PaddingBottom = UDim.new(0,8)
+rightPad.PaddingLeft = UDim.new(0,8)
+rightPad.PaddingRight = UDim.new(0,8)
+rightPad.Parent = rightPanel
+
+listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	rightPanel.CanvasSize = UDim2.new(0,0,0,listLayout.AbsoluteContentSize.Y + 16)
+end)
+
+local function makeCard(parentFrame, h, order)
+	local f = styleBox(Instance.new("Frame"), 7, Color3.fromRGB(110,25,25), 1)
+	f.LayoutOrder = order
+	f.Size = UDim2.new(1,0,0,h)
+	f.BackgroundColor3 = Color3.fromRGB(24,18,20)
+	f.BorderSizePixel = 0
+	f.Parent = parentFrame
+	return f
+end
+
+local function makeLabel(parent, txt, pos, sz, col, fnt, tsz, align)
+	local l = Instance.new("TextLabel")
+	l.Size = sz
+	l.Position = pos
+	l.BackgroundTransparency = 1
+	l.Text = txt
+	l.TextColor3 = col
+	l.Font = fnt
+	l.TextSize = tsz
+	l.TextXAlignment = align or Enum.TextXAlignment.Left
+	l.Parent = parent
+	return l
+end
+
+local function makeSliderRow(parentCard, titleText, initVal, minVal, maxVal, yTop, onChange)
+	local sTitle = makeLabel(parentCard, titleText, UDim2.new(0,6,0,yTop), UDim2.new(0.75,-6,0,18), Color3.fromRGB(255,110,110), Enum.Font.GothamBold, 11)
+	local sValLbl = makeLabel(parentCard, tostring(initVal), UDim2.new(0.75,0,0,yTop), UDim2.new(0.25,-6,0,18), Color3.new(1,1,1), Enum.Font.GothamBold, 11, Enum.TextXAlignment.Right)
+
+	local track = styleBox(Instance.new("Frame"), 999)
+	track.Size = UDim2.new(1,-16,0,8)
+	track.Position = UDim2.new(0,8,0,yTop + 27)
+	track.BackgroundColor3 = Color3.fromRGB(45,32,35)
+	track.BorderSizePixel = 0
+	track.Parent = parentCard
+
+	local initRatio = math.clamp((initVal - minVal) / math.max(1, (maxVal - minVal)), 0, 1)
+	local fill = styleBox(Instance.new("Frame"), 999)
+	fill.Size = UDim2.new(initRatio,0,1,0)
+	fill.BackgroundColor3 = Color3.fromRGB(220,38,38)
+	fill.BorderSizePixel = 0
+	fill.Parent = track
+
+	local knob = styleBox(Instance.new("TextButton"), 999)
+	knob.Size = UDim2.new(0,14,0,14)
+	knob.Position = UDim2.new(initRatio,-7,0.5,-7)
+	knob.BackgroundColor3 = Color3.new(1,1,1)
+	knob.Text = ""
+	knob.Parent = track
+
+	local function setSliderVal(rawVal)
+		local clamped = math.clamp(math.floor(rawVal + 0.5), minVal, maxVal)
+		sValLbl.Text = tostring(clamped)
+		local r = (clamped - minVal) / math.max(1, (maxVal - minVal))
+		fill.Size = UDim2.new(r,0,1,0)
+		knob.Position = UDim2.new(r,-7,0.5,-7)
+		onChange(clamped, r)
+	end
+
+	local sliding = false
+	local function moveKnob(x)
+		local a = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
+		setSliderVal(minVal + a * (maxVal - minVal))
+	end
+
+	track.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			sliding = true
+			moveKnob(i.Position.X)
+		end
+	end)
+	knob.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			sliding = true
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			sliding = false
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(i)
+		if sliding and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+			moveKnob(i.Position.X)
+		end
+	end)
+
+	return sTitle, sValLbl, setSliderVal
+end
+
+local settingsContainer = Instance.new("Frame")
+settingsContainer.Size = UDim2.new(1,0,0,250)
+settingsContainer.BackgroundTransparency = 1
+settingsContainer.LayoutOrder = 1
+settingsContainer.Visible = true
+settingsContainer.Parent = rightPanel
+
+local settingsList = Instance.new("UIListLayout")
+settingsList.Padding = UDim.new(0,8)
+settingsList.SortOrder = Enum.SortOrder.LayoutOrder
+settingsList.Parent = settingsContainer
+settingsList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	settingsContainer.Size = UDim2.new(1,0,0,settingsList.AbsoluteContentSize.Y)
+end)
+
+local quickList = { {"ไทย","ไทย"}, {"อังกฤษ","English"}, {"อินเดีย","Hindi"}, {"จีน","Chinese"} }
+
+local function makeLangBlock(order, onPick, onConfirm)
+	local card = makeCard(settingsContainer, 84, order)
+	local secLbl = makeLabel(card, "", UDim2.new(0,6,0,4), UDim2.new(1,-12,0,18), Color3.fromRGB(255,110,110), Enum.Font.GothamBold, 11)
+	local box = styleBox(Instance.new("TextBox"), 5)
+	local btns = {}
+
+	local function highlightBtn(activeBtn)
+		for _, btn in ipairs(btns) do
+			btn.BackgroundColor3 = (btn == activeBtn) and Color3.fromRGB(120,24,28) or Color3.fromRGB(36,24,27)
+		end
+	end
+
+	for i, item in ipairs(quickList) do
+		local b = styleBox(Instance.new("TextButton"), 5)
+		b.Size = UDim2.new(0.25,-5,0,22)
+		b.Position = UDim2.new((i-1)*0.25,4+(i-1),0,24)
+		b.BackgroundColor3 = Color3.fromRGB(36,24,27)
+		b.Text = item[1]
+		b.TextColor3 = Color3.fromRGB(240,240,240)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 10
+		b.Parent = card
+		table.insert(btns, b)
+		b.MouseButton1Click:Connect(function()
+			box.Text = ""
+			highlightBtn(b)
+			onPick(item[2])
+		end)
+	end
+
+	box.Size = UDim2.new(0.72,-8,0,24)
+	box.Position = UDim2.new(0,6,0,52)
+	box.BackgroundColor3 = Color3.fromRGB(15,14,16)
+	box.Text = ""
+	box.TextColor3 = Color3.new(1,1,1)
+	box.PlaceholderColor3 = Color3.fromRGB(130,130,135)
+	box.ClearTextOnFocus = false
+	box.Font = Enum.Font.Gotham
+	box.TextSize = 10
+	box.Parent = card
+
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		if box.Text ~= "" then
+			highlightBtn(nil)
+			onPick(box.Text)
+		end
+	end)
+
+	local okBtn = styleBox(Instance.new("TextButton"), 5)
+	okBtn.Size = UDim2.new(0.28,-4,0,24)
+	okBtn.Position = UDim2.new(0.72,0,0,52)
+	okBtn.BackgroundColor3 = Color3.fromRGB(185,28,28)
+	okBtn.TextColor3 = Color3.new(1,1,1)
+	okBtn.Font = Enum.Font.GothamBold
+	okBtn.TextSize = 10
+	okBtn.Parent = card
+
+	okBtn.MouseButton1Click:Connect(function()
+		onConfirm(box.Text ~= "" and box.Text or nil)
+	end)
+
+	box.FocusLost:Connect(function(enter)
+		if enter and box.Text ~= "" then
+			onPick(box.Text)
+		end
+	end)
+
+	return secLbl, box, okBtn, highlightBtn
+end
+
+local activePack = LANGS.th
+
+local function refreshStatusText()
+	statusLabel.Text = activePack.gLabel .. ": " .. activeGuiDisp
+end
+
+local guiSecLbl, guiBox, guiOkBtn, highlightGuiBtn
+local scaleTitle, scaleValLbl, setScaleFromSlider
+local pingTitle, pingBadgeLbl, pingRowLbl, srvFpsRowLbl, charSpdRowLbl
+
+local function applyGuiLang(raw)
+	local key, _, disp = resolveLang(raw)
+	if not key then return end
+	activePack = LANGS[key] or LANGS.en
+	activeGuiDisp = disp or activeGuiDisp
+	titleLabel.Text = activePack.title
+	toggleBtn.Text = activePack.open
+	settingsTabBtn.Text = activePack.catSettings
+	guiSecLbl.Text = activePack.guiSec
+	guiBox.PlaceholderText = activePack.guiHint
+	guiOkBtn.Text = activePack.ok
+	scaleTitle.Text = activePack.scaleSec
+	pingTitle.Text = activePack.pingSec
+	pingBadgeLbl.Text = activePack.pingStat
+	refreshStatusText()
+end
+
+local function getSizeByScale(pct)
+	local c = math.clamp(math.floor(pct + 0.5), 1, 100)
+	local m = c <= 50 and (0.28 + ((c - 1) / 49) * 0.72) or (1.0 + ((c - 50) / 50) * 0.65)
+	return math.max(160, math.floor(baseW * m + 0.5)), math.max(110, math.floor(baseH * m + 0.5)), math.max(24, math.floor(topH * m + 0.5)), m
+end
+
+local function applyWindowScale(pct)
+	currentScale = math.clamp(math.floor(pct + 0.5), 1, 100)
+	local w, h, th, m = getSizeByScale(currentScale)
+	topBar.Size = UDim2.new(1,0,0,th)
+	avatarBox.Size = UDim2.new(0, math.max(18, math.floor(42*m)), 0, math.max(18, math.floor(42*m)))
+	titleLabel.TextSize = math.max(9, math.floor(14*m))
+	titleLabel.Position = UDim2.new(0, avatarBox.Size.X.Offset + 10, 0, 0)
+	local tabH = math.max(24, math.floor(30*m))
+	settingsTabBtn.Size = UDim2.new(1,-10,0,tabH)
+	settingsTabBtn.Position = UDim2.new(0,5,0,6)
+	settingsTabBtn.TextSize = math.max(8, math.floor(11*m))
+	statusLabel.TextSize = math.max(7, math.floor(9*m))
+	mainFrame.Size = UDim2.new(0, w, 0, isMinimized and th or h)
+end
+
+guiSecLbl, guiBox, guiOkBtn, highlightGuiBtn = makeLangBlock(
+	1,
+	function(val) pendingGuiLang = val end,
+	function(typed)
+		local target = typed or pendingGuiLang
+		if target then
+			applyGuiLang(target)
+			pendingGuiLang = nil
+			guiBox.Text = ""
+			highlightGuiBtn(nil)
+		end
+	end
+)
+
+local scaleCard = makeCard(settingsContainer, 54, 2)
+scaleTitle, scaleValLbl, setScaleFromSlider = makeSliderRow(
+	scaleCard, "", currentScale, 1, 100, 4,
+	function(pct)
+		applyWindowScale(pct)
+	end
+)
+
+-- Server Ping card
+local pingCard = makeCard(settingsContainer, 84, 3)
+pingTitle = makeLabel(pingCard, "", UDim2.new(0,6,0,4), UDim2.new(0.54,-6,0,18), Color3.fromRGB(255,110,110), Enum.Font.GothamBold, 11)
+pingBadgeLbl = makeLabel(pingCard, "", UDim2.new(0.54,0,0,4), UDim2.new(0.46,-6,0,18), Color3.fromRGB(134,239,172), Enum.Font.GothamBold, 9, Enum.TextXAlignment.Right)
+
+local pingBox = styleBox(Instance.new("Frame"), 5, Color3.fromRGB(70,22,25), 1)
+pingBox.Size = UDim2.new(1,-12,0,54)
+pingBox.Position = UDim2.new(0,6,0,25)
+pingBox.BackgroundColor3 = Color3.fromRGB(16,13,15)
+pingBox.BorderSizePixel = 0
+pingBox.Parent = pingCard
+
+local statusDot = styleBox(Instance.new("Frame"), 999)
+statusDot.Size = UDim2.new(0,12,0,12)
+statusDot.Position = UDim2.new(0,8,0.5,-6)
+statusDot.BackgroundColor3 = Color3.fromRGB(34,197,94)
+statusDot.BorderSizePixel = 0
+statusDot.Parent = pingBox
+
+pingRowLbl = makeLabel(pingBox, "", UDim2.new(0,26,0,3), UDim2.new(1,-32,0,16), Color3.fromRGB(134,239,172), Enum.Font.GothamBold, 10)
+srvFpsRowLbl = makeLabel(pingBox, "", UDim2.new(0,26,0,19), UDim2.new(1,-32,0,16), Color3.fromRGB(134,239,172), Enum.Font.GothamBold, 10)
+charSpdRowLbl = makeLabel(pingBox, "", UDim2.new(0,26,0,35), UDim2.new(1,-32,0,16), Color3.fromRGB(226,232,240), Enum.Font.Gotham, 10)
+
+local function getServerPingMs()
+	local ok, val = pcall(function()
+		local netItem = Stats.Network:FindFirstChild("ServerStatsItem")
+		if netItem then
+			local pingItem = netItem:FindFirstChild("Data Ping")
+			if pingItem and type(pingItem.GetValue) == "function" then
+				return pingItem:GetValue()
+			end
+		end
+		return nil
+	end)
+	if ok and type(val) == "number" and val > 0 then
+		return val
+	end
+	local ok2, ping2 = pcall(function()
+		return player:GetNetworkPing() * 1000
+	end)
+	if ok2 and type(ping2) == "number" and ping2 >= 0 then
+		return ping2
+	end
+	return 0
+end
+
+local lastHeartbeat = os.clock()
+local smoothedServerFps = 60
+RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	local dt = now - lastHeartbeat
+	lastHeartbeat = now
+	if dt > 0 then
+		local instFps = math.clamp(1 / dt, 1, 240)
+		smoothedServerFps = smoothedServerFps + (instFps - smoothedServerFps) * 0.15
+	end
+end)
+
+local function getCharacterSpeed()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		local root = hum.RootPart
+		if root then
+			local horizVel = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
+			return horizVel, hum.WalkSpeed
+		end
+		return 0, hum.WalkSpeed
+	end
+	return 0, 16
+end
+
+local function classifyPlayability(pingMs, srvFps)
+	if pingMs > 260 or srvFps < 25 then
+		return "red", "🔴", Color3.fromRGB(239,68,68), Color3.fromRGB(252,165,165), Color3.fromRGB(95,20,24)
+	elseif pingMs <= 120 and srvFps >= 45 then
+		return "green", "🟢", Color3.fromRGB(34,197,94), Color3.fromRGB(134,239,172), Color3.fromRGB(20,83,45)
+	else
+		return "yellow", "🟡", Color3.fromRGB(234,179,8), Color3.fromRGB(253,224,71), Color3.fromRGB(92,72,16)
+	end
+end
+
+task.spawn(function()
+	while true do
+		local pingMs = math.floor(getServerPingMs() + 0.5)
+		local srvFps = math.floor(smoothedServerFps + 0.5)
+		local moveSpd, walkSpd = getCharacterSpeed()
+		local _, icon, dotCol, textCol, strokeCol = classifyPlayability(pingMs, srvFps)
+
+		statusDot.BackgroundColor3 = dotCol
+		local st = pingBox:FindFirstChildOfClass("UIStroke")
+		if st then st.Color = strokeCol end
+
+		pingRowLbl.TextColor3 = textCol
+		srvFpsRowLbl.TextColor3 = textCol
+
+		pingRowLbl.Text = string.format("%s %s: %d ms", icon, activePack.pingLbl, pingMs)
+		srvFpsRowLbl.Text = string.format("%s %s: %d FPS", icon, activePack.srvFpsLbl, srvFps)
+		charSpdRowLbl.Text = string.format("⚡ %s: %.1f (Walk: %.0f)", activePack.charSpdLbl, moveSpd, walkSpd)
+
+		task.wait(0.35)
+	end
+end)
+
+minimizeBtn.MouseButton1Click:Connect(function()
+	isMinimized = not isMinimized
+	local w, h, th = getSizeByScale(currentScale)
+	contentArea.Visible = not isMinimized
+	avatarBox.Visible = not isMinimized
+	minimizeBtn.Text = isMinimized and "+" or "-"
+	TweenService:Create(mainFrame, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = UDim2.new(0, w, 0, isMinimized and th or h)
+	}):Play()
+end)
+
+local function setVis(v)
+	mainFrame.Visible = v
+	toggleBtn.Visible = not v
+end
+closeBtn.MouseButton1Click:Connect(function() setVis(false) end)
+toggleBtn.MouseButton1Click:Connect(function() setVis(true) end)
+UserInputService.InputBegan:Connect(function(i, gp)
+	if not gp and i.KeyCode == Enum.KeyCode.RightShift then
+		setVis(not mainFrame.Visible)
+	end
+end)
+
+local dragging, dragStart, startPos
+topBar.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+		dragging, dragStart, startPos = true, i.Position, mainFrame.Position
+		i.Changed:Connect(function()
+			if i.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+UserInputService.InputChanged:Connect(function(i)
+	if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+		local d = i.Position - dragStart
+		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+	end
+end)
+
+-- Initial sync
+applyGuiLang("ไทย")
+applyWindowScale(currentScale)
+setScaleFromSlider(currentScale)
